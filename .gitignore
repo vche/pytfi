@@ -1,0 +1,17 @@
+pyvenv
+*.egg-info
+.coverage
+.tox
+docs/doc
+docs/coverage
+__pycache__
+dist
+build
+# pixi environments
+.pixi
+.env
+
+# IntelliJ
+.idea
+
+.vscode

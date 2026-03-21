@@ -1,0 +1,22 @@
+[workspace]
+name = "pytfi"
+version = "0.1.0"
+description = "Python command lins interface and library for TFI (Transport For Ireland)"
+authors = ["Vivien Chene <viv.chene@gmail.com>"]
+channels = ["conda-forge"]
+platforms = ["osx-arm64", 'linux-64', 'linux-aarch64']
+
+[tasks]
+build = { cmd = "pip install -e .", cwd = "./" }
+pytfi2 = { cmd = ["pytfi", "version"] }
+test = { cmd = "tox", cwd = "./" }
+release = {cmd = ["setup.py", "sdist", "bdist_wheel"], cwd = "./", depends-on = ["test"]}
+
+[dependencies]
+python = ">=3.14,<3.15"
+requests = ">=2.32.5,<3"
+sphinx = ">=9.1.0,<10"
+pip = ">=26.0.1,<27"
+tox = ">=4.50.3,<5"
+xmltodict = ">=1.0.4,<2"
+prettytable = ">=3.17.0,<4"
