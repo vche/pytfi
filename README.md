@@ -9,16 +9,20 @@ Python command lins interface and library for TFI (Transport For Ireland).
 ### CLI
 ```sh
 pyctfi --help
+pytfi luas time -s sts
+pytfi luas stops
 ```
 
 
 ### Python library
 ```python
-from pytfi.cli import RadarrCli
-radarr_cli = RadarrCli('http://192.168.0.199:7878', '5f5e32qf3ff8463e9f3d2388af0fd3e8')
-radarr_cli.add_movie(imdb_id="tt1234", quality=1)
-movie = radarr_cli.get_movie(12)
-print(movie.title)
+from pytfi import LuasCli
+luas_cli = LuasCli()
+stops = luas_cli.get_stops()
+print(stops)
+ttable = luas_cli.get_stop_live('sts')
+print(f"Status: {ttable.status}")
+print("Inbound:{tab.add_row([ttable.inbound[0].due}")
 ```
 
 ## Development

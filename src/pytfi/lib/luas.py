@@ -10,7 +10,7 @@ import xmltodict  # type: ignore
 
 from pytfi.lib.api import BaseCliApi
 from pytfi.lib.exceptions import (
-    ClientException, DecodingException, ServerException, RedirectionException, InputException
+    ClientException, DecodingException, ServerException, RedirectionException, InputException, InternalException
 )
 
 log = logging.getLogger(__name__)
@@ -122,7 +122,7 @@ class LuasStop:
         self._has_cycle = cycle
         self._lat = lat
         self._long = long
-        self._timetable = None
+        self._liva_data = None
 
     def __repr__(self):
         return f"{self.name}({self.abbrev})"
@@ -163,17 +163,36 @@ class LuasStop:
     def host_url(self) -> str:
         return self._host_url
     
-    def set_timetable(self, timetable: LuasStopLiveInfo):
-        self._timetable = timetable
+    def set_live_data(self, timetable: LuasStopLiveInfo):
+        self._liva_data = timetable
     
-    def get_timetable(self):
-        return self._timetable
+    def get_live_data(self):
+        return self._liva_data
     
     def get_coordinates(self) -> Tuple[float, float]:
         return self._lat, self._long
 
     def get_address(self) -> Dict[str, Any]:
-        return None
+        resp = requests.get("https://nominatim.openstreetmap.org/reverse",          
+            headers={'User-Agent': 'curl/8.7.1'},
+            params={'format': 'json', 'lat': str(self._lat), 'lon': str(self._long), 
+                    'zoom':'18', 'addressdetails': '1'
+            },
+        )
+
+        try:
+            address_dict = resp.json()
+            response_dict = {
+                'osm_id': address_dict['osm_id'],
+                'name': address_dict['name'],
+                'display_name': address_dict['display_name'],
+                'address': address_dict['address'],
+                'url': f"https://www.openstreetmap.org/node/{address_dict['osm_id']}",
+                # 'url': f"https://nominatim.openstreetmap.org/ui/details.html?place_id={address_dict['place_id']}",
+            }
+            return response_dict
+        except Exception as e:
+            raise InternalException("Location not found for lat={self._lat}, long={self._long}")
 
 
 class LuasCli(BaseCliApi):
@@ -200,7 +219,7 @@ class LuasCli(BaseCliApi):
             line = LuasLine(line_dict.get('@name'))                
             for stop in line_dict.get("stop", []):
                 luas_stop = LuasStop.from_dict(line, stop)
-                self._stops_cache[luas_stop.abbrev] = luas_stop
+                self._stops_cache[luas_stop.abbrev.lower()] = luas_stop
                 self._stops_names[luas_stop.name] = luas_stop.abbrev
 
     def get_stops(self, line: Optional[LuasLine] = None) -> List[LuasStop]:
@@ -218,7 +237,7 @@ class LuasCli(BaseCliApi):
     def get_stop_info(self, stop_abbrev: str) -> LuasStop:
         self.get_stops()
         try:
-            return self._stops_cache[stop_abbrev]
+            return self._stops_cache[stop_abbrev.lower()]
         except KeyError:
             raise InputException(f"Stop abbreviation {stop_abbrev} invalid. Must be one of {self._stops_cache.keys()}")
 
@@ -245,7 +264,7 @@ class LuasCli(BaseCliApi):
     def get_stop(self, stop_abbrev: str) -> LuasStop:
         """Get full information on a stop, including live timetable."""
         stop = self.get_stop_info(stop_abbrev)
-        timetable = self.get_stop_timetable(stop_abbrev)
-        stop.set_timetable(timetable)
+        timetable = self.get_stop_live(stop_abbrev)
+        stop.set_live_data(timetable)
         return stop
 

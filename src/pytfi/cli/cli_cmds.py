@@ -90,14 +90,31 @@ class LuasStopCommand(LuasCommand):
 
     def configure_args(self, cmdlist_parser: _SubParsersAction) -> ArgumentParser:
         # exclusive, either abbrev or name
-        cmdlist_parser.add_argument("--line", "-l", help="Optional line to filter stops (red or green)", default=None)
+        cmdlist_parser.add_argument("--stop", "-s",
+            help="Stop abbreviation e.g. 'BAL' for ballaly. Can be listed with the stops command", required=True)
         return cmdlist_parser
 
     def run(self, args: Namespace) -> None:
-        stops = self._client.get_stops(line= LuasLine.from_short_name(args.line))
+        stop = self._client.get_stop(args.stop)
+        print(stop)
         tab = PrettyTable(['Name', 'Abbrev', 'ParkRide', 'CycleRide', 'Lat,Long'])
-        for stop in stops:
-            tab.add_row([stop.name, stop.abbrev, stop.has_park, stop.has_cycle, stop.get_coordinates()])
+        tab.add_row([stop.name, stop.abbrev, stop.has_park, stop.has_cycle, stop.get_coordinates()])
+        print(tab)
+        address = stop.get_address()
+        print(f"Address: {address['display_name']}")
+        print(f"URL: {address['url']}")
+
+        ttable = stop.get_live_data()
+        print(f"Status: {ttable.status}")
+        print("Inbound:")
+        tab = PrettyTable(['Dest', 'Due'])
+        for next in ttable.inbound:
+            tab.add_row([next.dest, next.due])
+        print(tab)
+        print("Outbound:")
+        tab = PrettyTable(['Dest', 'Due'])
+        for next in ttable.outbound:
+            tab.add_row([next.dest, next.due])
         print(tab)
 
 
@@ -132,6 +149,7 @@ COMMAND_LIST: List[CliCommand] = [
     VersionCommand(),
     TransportCommand("luas", [
         LuasStopsCommand(),
+        LuasStopCommand(),
         LuasStopLiveCommand(),
     ]),
 ]
