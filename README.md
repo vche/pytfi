@@ -4,6 +4,10 @@
 
 Python command lins interface and library for TFI (Transport For Ireland).
 
+  * LUAS: Uses the official [forecasting api](https://data.gov.ie/dataset/luas-forecasting-api/resource/078346e0-fe7f-4e71-9c51-21c78520dc3d)
+  * TFI bus: Uses TFI GTFS data through [tfi-gtfs rest api](https://github.com/seanblanchfield/tfi-gtfs). Requires it to be running
+
+
 ## Usage
 
 ### CLI
@@ -18,11 +22,14 @@ pytfi luas stops
 ```python
 from pytfi import LuasCli
 luas_cli = LuasCli()
+
 stops = luas_cli.get_stops()
 print(stops)
-ttable = luas_cli.get_stop_live('sts')
-print(f"Status: {ttable.status}")
-print("Inbound:{tab.add_row([ttable.inbound[0].due}")
+
+stop_details = luas_cli.get_stop('sts')
+print(f"Status: {stop_details.get_address()['display_name']}")
+print(f"Is park ride: {stop_details.has_park}")
+print(f"Inbound:{stop_details.get_live_data().inbound[0].due}")
 ```
 
 ## Development

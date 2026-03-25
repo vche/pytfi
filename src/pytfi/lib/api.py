@@ -6,8 +6,10 @@ from pprint import pformat
 from typing import Any, Dict, List, Optional, Type, TypeVar, Union
 
 import requests  # type: ignore
+import xmltodict  # type: ignore
 
 from pytfi.lib.exceptions import ClientException, DecodingException, ServerException, RedirectionException
+from pytfi.lib.stop import StopInfo, StopLiveInfo, StopArrival
 
 log = logging.getLogger(__name__)
 json_dict = Dict[str, Any]
@@ -62,7 +64,10 @@ class BaseCliApi:
 
     def _set_default_header(self) -> Dict[str, str]:
         """Build a default header containing the api key."""
-        return {"X-Api-Key": self.api_key} if self.api_key else {}
+        headers =  {"Accept": "*/*"}
+        if self.api_key:
+            headers["X-Api-Key"] = self.api_key
+        return headers
 
     def request(
         self,
@@ -105,9 +110,17 @@ class BaseCliApi:
                 response=res.content.decode(),
             )
         try:
-            return res.content.decode()
+            content = res.headers.get('Content-Type')
+            if "application/json" in content:
+                return res.json()
+            elif "xml" in content or "html" in content:
+                return xmltodict.parse(res.text)
+            elif "text" in content:
+                return res.text
+            else:
+                return res.content
         except Exception as e:
-            raise DecodingException(f"Error parsing response {res.content} from {request_url}: {e}")
+            raise DecodingException(f"Error parsing response {res.content} from {request_url} type {content}: {e}")
 
     def request_get(self, path: str, url_params: Optional[Dict[str, Any]] = None) -> json_data:
         """Shortcut for request withe method=get."""
@@ -143,75 +156,14 @@ class BaseCliApi:
         return Path(basename)
 
 
-# class BaseCliApiItem:
-#     """Generic handling of an item based on a dict representation.
+class BaseTransportClient:
+    """Client for transport system queries.
 
-#     Items can be build specifying a list of parameters, a dict, or a json string.
-#     All fields are directly accessible as attributes.
+    Defines the required interfaces/
+    """
 
-#     This is especially usedul by clients to directly convert or create items received or to send
-#     by BaseCliApi subclasses
-#     """
+    def get_stop_ids_from_name(self, stop_name: str) -> List[str]:
+        raise  NotImplementedError
 
-#     def __init__(self, **kwargs: Any) -> None:
-#         """Build an item and populate it with the keys specified."""
-#         self._data = self._model()
-#         self._update_existing(kwargs)
-
-#     @classmethod
-#     def from_dict(cls: Type[BaseItemClass], dict_data: Dict[Any, Any]) -> BaseItemClass:
-#         """Build an item and populate it based on the given dictionnary."""
-#         new_obj: BaseItemClass = cls()
-#         new_obj._update_existing(dict_data)
-#         return new_obj
-
-#     @classmethod
-#     def from_json(cls: Type[BaseItemClass], json_data: str) -> BaseItemClass:
-#         """Build an item and populate it based on json data."""
-#         return cls.from_dict(json.loads(json_data))
-
-#     def _update_existing(self, dict_data: Dict[Any, Any]) -> None:
-#         """Update a dict only if the keys already exist."""
-#         for key in dict_data:
-#             if key in self._data:
-#                 self._data[key] = dict_data[key]
-#             else:
-#                 log.debug(f"Field {key} not in model")
-
-#         for key in self._data:
-#             if key not in dict_data:
-#                 log.debug(f"Model Field {key} not in data")
-
-#     def _model(self) -> Dict[Any, Any]:
-#         """Define the model of items represented by this class.
-
-#         Should be overwritten by all children
-#         """
-#         return {
-#             # Accepted keys and default values must be defined here by subclasses
-#             "test": ""
-#         }
-
-#     def to_dict(self) -> Dict[Any, Any]:
-#         return self._data
-
-#     def to_json(self) -> str:
-#         return json.dumps(self._data)
-
-#     def add_attribute(self, name: str, value: Any) -> None:
-#         self._data[name] = value
-
-#     def __repr__(self) -> str:
-#         return str(pformat(self.to_dict(), indent=2))
-
-#     def __getattr__(self, name: str) -> Any:
-#         if name in self._data:
-#             return self._data[name]
-#         else:
-#             raise AttributeError(f"{self.__class__.__name__} object has no attribute '{name}'")
-
-#     def __setattr__(self, name: str, value: Any) -> Any:
-#         if "_data" in self.__dict__ and name in self._data:
-#             self.__dict__["_data"][name] = value
-#         else:
-#             super().__setattr__(name, value)  # pragma: no cover
+    def get_stops(self, stop_ids: List[str]) -> StopInfo:
+        raise  NotImplementedError

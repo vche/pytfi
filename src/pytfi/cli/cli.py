@@ -19,11 +19,6 @@ def _setup_logging(level: int = logging.INFO, filename: Optional[str] = None) ->
 
 def _parse_args(command_list: Dict[str, CliCommand]) -> Namespace:
     parser = ArgumentParser(description="TFI client")
-
-    # parser.add_argument("--host", "-t", help="Host url, e.g 'http://192.168.0.1'", required=True)
-    # parser.add_argument("--api-key", "-k", help="API key, e.g '5f5e32xf3ff8463d9f1d2u88ef0fd3e8'", required=True)
-    # parser.add_argument("--user", "-u", help="Username if using basic authentication", default=None)
-    # parser.add_argument("--password", "-p", help="Password if using basic authentication", default=None)
     parser.add_argument("--debug", "-d", default=False, action="store_true", help="Enable debug logging")
     client_subparser = parser.add_subparsers(dest="command")
     client_subparser.required = True

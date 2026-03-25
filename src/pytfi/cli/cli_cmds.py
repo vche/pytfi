@@ -6,7 +6,8 @@ from prettytable import PrettyTable
 from typing import Any, Dict, List, Optional, Union, cast, no_type_check
 
 import pytfi
-from pytfi import LuasCli, LuasLine
+from pytfi import LuasCli, LuasLine, TfiCli, TfiMetaCli
+from pytfi import StopInfo
 
 
 class CliCommand:
@@ -53,6 +54,64 @@ class LuasCommand(CliCommand):
         super().__init__()
         self._client = LuasCli()
 
+    def _add_stop_parameters(self, cmdlist_parser: _SubParsersAction):
+        group = cmdlist_parser.add_mutually_exclusive_group(required=True)
+        group.add_argument("--stop", "-s", action='append',
+            help="Stop ID e.g. 'bal' for balally. Can be listed with the stops command", default=None)
+        group.add_argument("--stop-name", "-n", action='append',
+            help="Stop name 'balally'. Can be listed with the stops command", default=None)
+
+    def _get_stop_ids(self, args):
+        stops = args.stop or []
+        if not stops:
+            for name in args.stop_name:
+                stops.extend(self._client.get_stop_ids_from_name(name))
+        return stops
+
+
+class TfiCommand(CliCommand):
+    """Base command for all luas sub commands."""
+    def __init__(self) -> None:
+        super().__init__()
+        # TODO: tfi-gts url in param or env var, default to localhost
+        self._client = TfiCli()
+
+    def _add_stop_parameters(self, cmdlist_parser: _SubParsersAction):
+        group = cmdlist_parser.add_mutually_exclusive_group(required=True)
+        group.add_argument("--stop", "-s", action='append',
+            help="Stop ID e.g. '999125' for lansdowne road. Can be listed with the stops command", default=None)
+        group.add_argument("--stop-name", "-n", action='append',
+            help="Stop name e.g. 'lansdowne road' . Can be listed with the stops command", default=None)
+
+    def _get_stop_ids(self, args):
+        stops = args.stop or []
+        if not stops:
+            for name in args.stop_name:
+                stops.extend(self._client.get_stop_ids_from_name(name))
+        return stops
+
+
+class MetaCommand(CliCommand):
+    """Base command for all transports sub commands."""
+    def __init__(self) -> None:
+        super().__init__()
+        # TODO: tfi-gts url in param or env var, default to localhost
+        self._client = TfiMetaCli()
+
+    def _add_stop_parameters(self, cmdlist_parser: _SubParsersAction):
+        group = cmdlist_parser.add_mutually_exclusive_group(required=True)
+        group.add_argument("--stop", "-s", action='append',
+            help="Stop ID e.g. '999125' or 'BAL. Can be listed with the stops command", default=None)
+        group.add_argument("--stop-name", "-n", action='append',
+            help="Stop name e.g. 'lansdowne road' or 'balally' . Can be listed with the stops command", default=None)
+
+    def _get_stop_ids(self, args):
+        stops = args.stop or []
+        if not stops:
+            for name in args.stop_name:
+                stops.extend(self._client.get_stop_ids_from_name(name))
+        return stops
+
 
 class VersionCommand(CliCommand):
     """Base command, all command should extend this class."""
@@ -64,10 +123,10 @@ class VersionCommand(CliCommand):
         print(f"Pytfi version {pytfi.__version__}", file=sys.stderr)
 
 
-class LuasStopsCommand(LuasCommand):
+class LuasAllStopsCommand(LuasCommand):
     """Gets the list of LUS stops, optionally filtered by line ."""
 
-    name = "stops"
+    name = "all-stops"
     description = "Lists the LUAS stops for the selected lines, or all by default."
 
     def configure_args(self, cmdlist_parser: _SubParsersAction) -> ArgumentParser:
@@ -75,11 +134,48 @@ class LuasStopsCommand(LuasCommand):
         return cmdlist_parser
 
     def run(self, args: Namespace) -> None:
-        stops = self._client.get_stops(line= LuasLine.from_short_name(args.line))
-        tab = PrettyTable(['Name', 'Abbrev', 'ParkRide', 'CycleRide', 'Lat,Long'])
+        stops = self._client.get_all_stops(line= LuasLine.from_short_name(args.line))
+        tab = PrettyTable(['Name', 'Stop ID', 'ParkRide', 'CycleRide', 'Lat,Long'])
         for stop in stops:
-            tab.add_row([stop.name, stop.abbrev, stop.has_park, stop.has_cycle, stop.get_coordinates()])
+            tab.add_row([stop.name, stop.stop_id, stop.has_park, stop.has_cycle, stop.get_coordinates()])
         print(tab)
+
+
+def print_stop(stop: StopInfo, stop_id: Optional[str] = None):
+    if stop:
+        tab = PrettyTable(['Name', 'Stop ID', 'Lat,Long', 'Lines', 'ParkRide', 'CycleRide'])
+        tab.add_row([stop.name, stop.stop_id, stop.get_coordinates(), stop.lines, stop.has_park, stop.has_cycle])
+        print(tab)
+        address = stop.get_address()
+        print(f"Address: {address['display_name']}")
+        print(f"URL: {address['url']}")
+
+        live_data = stop.get_live_data()
+        print(f"Live data from {live_data.last_updated}: {live_data.status}")
+
+        lines = {}
+        fields = ['Dest', 'Due', 'Delayed']
+        hidden_fields = ['DueMin']
+        for arrival in live_data.arrivals:
+            if arrival.line not in lines:
+                lines[arrival.line] = PrettyTable(fields+hidden_fields)
+                lines[arrival.line].align["Dest"] = "l"
+                lines[arrival.line].align["Due"] = "l"
+
+            due = "DUE" if arrival.due == 0 else f"{arrival.due}min"
+            lines[arrival.line].add_row([
+                arrival.dest,
+                f"{due} ({arrival._expected.isoformat()})",
+                f"{arrival.delay}min" if arrival.is_late() else "No",
+                arrival.due
+            ])
+
+        for line, arrivals_table in lines.items():
+            # Only display visible fields, and sort by due time in minutes
+            print(f"Arrivals for line {line}:")
+            print(arrivals_table.get_string(fields=fields, sortby="DueMin"))
+    else:
+        print(f"Stop id {stop_id} is not a valid stop")
 
 
 class LuasStopCommand(LuasCommand):
@@ -89,67 +185,57 @@ class LuasStopCommand(LuasCommand):
     description = "Lists the LUAS stops for the selected lines, or all by default."
 
     def configure_args(self, cmdlist_parser: _SubParsersAction) -> ArgumentParser:
-        # exclusive, either abbrev or name
-        cmdlist_parser.add_argument("--stop", "-s",
-            help="Stop abbreviation e.g. 'BAL' for ballaly. Can be listed with the stops command", required=True)
+        self._add_stop_parameters(cmdlist_parser)
         return cmdlist_parser
 
     def run(self, args: Namespace) -> None:
-        stop = self._client.get_stop(args.stop)
-        print(stop)
-        tab = PrettyTable(['Name', 'Abbrev', 'ParkRide', 'CycleRide', 'Lat,Long'])
-        tab.add_row([stop.name, stop.abbrev, stop.has_park, stop.has_cycle, stop.get_coordinates()])
-        print(tab)
-        address = stop.get_address()
-        print(f"Address: {address['display_name']}")
-        print(f"URL: {address['url']}")
-
-        ttable = stop.get_live_data()
-        print(f"Status: {ttable.status}")
-        print("Inbound:")
-        tab = PrettyTable(['Dest', 'Due'])
-        for next in ttable.inbound:
-            tab.add_row([next.dest, next.due])
-        print(tab)
-        print("Outbound:")
-        tab = PrettyTable(['Dest', 'Due'])
-        for next in ttable.outbound:
-            tab.add_row([next.dest, next.due])
-        print(tab)
+        stops = self._client.get_stops(self._get_stop_ids(args))
+        for stop_id, stop in stops.items():
+            print_stop(stop, stop_id)
 
 
-class LuasStopLiveCommand(LuasCommand):
-    """Gets a stop timetable."""
+class TfiStopCommand(TfiCommand):
+    """Gets a stop."""
 
-    name = "time"
-    description = "Get the live status of a LUAS stop."
+    name = "stop"
+    description = "Lists the LUAS stops for the selected lines, or all by default."
 
     def configure_args(self, cmdlist_parser: _SubParsersAction) -> ArgumentParser:
-        # exclusive, either abbrev or name
-        cmdlist_parser.add_argument("--stop", "-s",
-            help="Stop abbreviation e.g. 'BAL' for ballaly. Can be listed with the stops command", required=True)
+        self._add_stop_parameters(cmdlist_parser)
         return cmdlist_parser
 
     def run(self, args: Namespace) -> None:
-        ttable = self._client.get_stop_live(args.stop)
-        print(f"Status: {ttable.status}")
-        print("Inbound:")
-        tab = PrettyTable(['Dest', 'Due'])
-        for next in ttable.inbound:
-            tab.add_row([next.dest, next.due])
-        print(tab)
-        print("Outbound:")
-        tab = PrettyTable(['Dest', 'Due'])
-        for next in ttable.outbound:
-            tab.add_row([next.dest, next.due])
-        print(tab)
+        stops = self._client.get_stops(self._get_stop_ids(args))
+        for stop_id, stop in stops.items():
+            print_stop(stop, stop_id)
+
+
+class MetaStopCommand(MetaCommand):
+    """Gets a stop."""
+
+    name = "stop"
+    description = "Lists the LUAS stops for the selected lines, or all by default."
+
+    def configure_args(self, cmdlist_parser: _SubParsersAction) -> ArgumentParser:
+        self._add_stop_parameters(cmdlist_parser)
+        return cmdlist_parser
+
+    def run(self, args: Namespace) -> None:
+        stops = self._client.get_stops(self._get_stop_ids(args))
+        for stop_id, stop in stops.items():
+            print_stop(stop, stop_id)
 
 
 COMMAND_LIST: List[CliCommand] = [
     VersionCommand(),
     TransportCommand("luas", [
-        LuasStopsCommand(),
+        LuasAllStopsCommand(),
         LuasStopCommand(),
-        LuasStopLiveCommand(),
+    ]),
+    TransportCommand("tfi", [
+        TfiStopCommand(),
+    ]),
+    TransportCommand("meta", [
+        MetaStopCommand(),
     ]),
 ]
