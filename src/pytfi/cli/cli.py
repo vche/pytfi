@@ -20,6 +20,10 @@ def _setup_logging(level: int = logging.INFO, filename: Optional[str] = None) ->
 def _parse_args(command_list: Dict[str, CliCommand]) -> Namespace:
     parser = ArgumentParser(description="TFI client")
     parser.add_argument("--debug", "-d", default=False, action="store_true", help="Enable debug logging")
+    parser.add_argument("--tfi-gts-url", "-u", default=None, 
+        help="TFI-GTS url, defautls to http://localhost:7341 if not set through TFI_GTS_URL"
+    )
+    parser.add_argument("--tfi-gts-cert", "-c", default=None,  help="TFI-GTS certificate, for self signed.")
     client_subparser = parser.add_subparsers(dest="command")
     client_subparser.required = True
 

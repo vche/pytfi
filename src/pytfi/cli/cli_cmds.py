@@ -1,3 +1,4 @@
+import os
 import sys
 from argparse import ArgumentParser, Namespace, _SubParsersAction
 
@@ -8,6 +9,8 @@ from typing import Any, Dict, List, Optional, Union, cast, no_type_check
 import pytfi
 from pytfi import LuasCli, LuasLine, TfiCli, TfiMetaCli
 from pytfi import StopInfo
+
+ENV_TFI_GTS_URL = "TFI_GTS_URL"
 
 
 class CliCommand:
@@ -44,8 +47,8 @@ class TransportCommand(CliCommand):
             cmd_parser.set_defaults(func=cmd.run)
             cmd.configure_args(cmd_parser)
 
-    def run_command(self, cmd_name: str, args: Namespace) -> None:
-        self.cmd_list[cmd_name].run(None, args)
+    # def run_command(self, cmd_name: str, args: Namespace) -> None:
+    #     self.cmd_list[cmd_name].run(None, args)
 
 
 class LuasCommand(CliCommand):
@@ -73,8 +76,6 @@ class TfiCommand(CliCommand):
     """Base command for all luas sub commands."""
     def __init__(self) -> None:
         super().__init__()
-        # TODO: tfi-gts url in param or env var, default to localhost
-        self._client = TfiCli()
 
     def _add_stop_parameters(self, cmdlist_parser: _SubParsersAction):
         group = cmdlist_parser.add_mutually_exclusive_group(required=True)
@@ -90,13 +91,18 @@ class TfiCommand(CliCommand):
                 stops.extend(self._client.get_stop_ids_from_name(name))
         return stops
 
+    def run(self, args: Namespace) -> None:
+        super().run(args)
+        self._client = TfiMetaCli(
+            args.tfi_gts_url or os.environ.get(ENV_TFI_GTS_URL),
+            verify = args.tfi_gts_cert or True,
+        )
+
 
 class MetaCommand(CliCommand):
     """Base command for all transports sub commands."""
     def __init__(self) -> None:
         super().__init__()
-        # TODO: tfi-gts url in param or env var, default to localhost
-        self._client = TfiMetaCli()
 
     def _add_stop_parameters(self, cmdlist_parser: _SubParsersAction):
         group = cmdlist_parser.add_mutually_exclusive_group(required=True)
@@ -111,6 +117,13 @@ class MetaCommand(CliCommand):
             for name in args.stop_name:
                 stops.extend(self._client.get_stop_ids_from_name(name))
         return stops
+
+    def run(self, args: Namespace) -> None:
+        super().run(args)
+        self._client = TfiMetaCli(
+            tfi_url=args.tfi_gts_url or os.environ.get(ENV_TFI_GTS_URL),
+            tfi_verify = args.tfi_gts_cert or True,
+        )
 
 
 class VersionCommand(CliCommand):
@@ -189,6 +202,7 @@ class LuasStopCommand(LuasCommand):
         return cmdlist_parser
 
     def run(self, args: Namespace) -> None:
+        super().run(args)
         stops = self._client.get_stops(self._get_stop_ids(args))
         for stop_id, stop in stops.items():
             print_stop(stop, stop_id)
@@ -205,6 +219,7 @@ class TfiStopCommand(TfiCommand):
         return cmdlist_parser
 
     def run(self, args: Namespace) -> None:
+        super().run(args)
         stops = self._client.get_stops(self._get_stop_ids(args))
         for stop_id, stop in stops.items():
             print_stop(stop, stop_id)
@@ -221,6 +236,7 @@ class MetaStopCommand(MetaCommand):
         return cmdlist_parser
 
     def run(self, args: Namespace) -> None:
+        super().run(args)
         stops = self._client.get_stops(self._get_stop_ids(args))
         for stop_id, stop in stops.items():
             print_stop(stop, stop_id)

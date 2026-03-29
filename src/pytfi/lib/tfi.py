@@ -50,15 +50,15 @@ class TfiStop(StopInfo):
 class TfiCli(BaseCliApi, BaseTransportClient):
     """Client for TFI queries. Required https://github.com/seanblanchfield/tfi-gtfs to be running.
     """
-    TFI_GTFS_API_BASE_URL="http://localhost:7341/"
-    # TFI_GTFS_API_BASE_URL="https://192.168.0.195:7341/"
+    TFI_GTFS_API_BASE_URL="http://localhost:7341"
     TFI_GTFS_API_STOP_PATH="/api/v1/stops"
-    TFI_GTFS_API_TIME_PATH="api/v1/arrivals"
+    TFI_GTFS_API_TIME_PATH="/api/v1/arrivals"
 
-    def __init__(self, host_url = None):
-        super().__init__(host_url=host_url or self.TFI_GTFS_API_BASE_URL)
+    def __init__(self, host_url = None, verify: Union[bool, str] = True):
+        super().__init__(host_url=host_url or self.TFI_GTFS_API_BASE_URL, verify=verify)
         self._stops_cache = {}
         self._stops_names = {}
+        log.info(f"TFI-GTS endpoint URL: {self.host_url}")
 
     def get_stop_info(self, stop_id: str) -> StopInfo:
         """Stop info is the same as stop, as live data are included when getting info."""

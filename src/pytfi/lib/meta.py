@@ -12,7 +12,7 @@ from pytfi.lib.stop import StopInfo, StopLiveInfo, StopArrival
 from pytfi.lib.exceptions import (
     ClientException, DecodingException, ServerException, RedirectionException, InputException, InternalException
 )
-from typing import List
+from typing import List, Union
 
 log = logging.getLogger(__name__)
 
@@ -20,10 +20,10 @@ log = logging.getLogger(__name__)
 class TfiMetaCli(BaseTransportClient):
     """Client for all TFI queries."""
 
-    def __init__(self, host_url = None):
+    def __init__(self, tfi_url = None, tfi_verify: Union[bool, str] = True):
         self._transports = [
             LuasCli(),
-            TfiCli(host_url),
+            TfiCli(tfi_url, verify=tfi_verify),
         ]
 
     def get_stop_ids_from_name(self, stop_name: str) -> List[str]:

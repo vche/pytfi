@@ -25,7 +25,8 @@ class BaseCliApi:
 
     def __init__(
         self, host_url: str, 
-        api_key: Optional[str] = None, username: Optional[str] = None, password: Optional[str] = None
+        api_key: Optional[str] = None, username: Optional[str] = None, password: Optional[str] = None,
+        verify: Union[bool, str] = True
     ) -> None:
         """HTTP API client from host url and optional authentication.
 
@@ -39,6 +40,7 @@ class BaseCliApi:
         self._api_key = api_key
         self._session = self._build_session(username, password)
         self._invalid_path_chars = '<>:"/\\|?*' if platform.system() == "Windows" else "/"
+        self._verify = verify
 
     def __enter__(self):
         # The session is created in the constructor, nothing to do here
@@ -69,6 +71,9 @@ class BaseCliApi:
             headers["X-Api-Key"] = self.api_key
         return headers
 
+    def set_verification(self, verify: Union[bool, str] = True):
+        self._verify = verify
+
     def request(
         self,
         method: str,
@@ -93,7 +98,7 @@ class BaseCliApi:
         request_url = f"{self.host_url}{path}"
         log.debug("Request sent: %s %s params: %s data: %s", method, request_url, url_params, json_data)
         try:
-            res = self._session.request(method, request_url, params=url_params, json=json_data)
+            res = self._session.request(method, request_url, params=url_params, json=json_data,verify=self._verify)
             log.debug("Result %s, Body %s", res.status_code, res.content)
         except Exception as e:
             raise ClientException(f"Error sending request {request_url}: {e}")
